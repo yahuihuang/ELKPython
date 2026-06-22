@@ -1,4 +1,6 @@
 from datetime import datetime
+from elasticsearch import ConnectionError, NotFoundError
+
 
 def insert_es_index(es_client):
     doc = {
@@ -6,13 +8,19 @@ def insert_es_index(es_client):
         'text': 'Interensting content...',
         'timestamp': datetime.now(),
     }
-    # resp = es_client.index(index = "test-index", id = 1, document = doc)
-    resp = es_client.index(index = "test-index", document = doc)
-    print(resp['result'])
+    try:
+        resp = es_client.index(index="test-index", document=doc)
+        return resp['result']
+    except (ConnectionError, NotFoundError) as e:
+        raise RuntimeError(f"Failed to insert document: {e}") from e
+
 
 def queryAll(es_client, es_index):
-    print("==============={}=================".format(es_index))
-    resp = es_client.search(index = es_index, query={"match_all": {}})
-    print("Got %d Hits:" % resp['hits']['total']['value'])
-    for hit in resp['hits']['hits']:
-        print("%(timestamp)s %(author)s: %(text)s" % hit["_source"])
+    try:
+        resp = es_client.search(index=es_index, query={"match_all": {}})
+    except (ConnectionError, NotFoundError) as e:
+        raise RuntimeError(f"Failed to query index '{es_index}': {e}") from e
+
+    total = resp['hits']['total']['value']
+    hits = resp['hits']['hits']
+    return total, hits
